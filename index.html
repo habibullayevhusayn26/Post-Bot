@@ -132,13 +132,45 @@ button:focus-visible,input:focus-visible,.seg button:focus-visible{outline:2px s
 .seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 
 /* ---------- tab bar ---------- */
-#bar{position:fixed;left:12px;right:12px;bottom:calc(var(--safe-bottom) + 10px);display:flex;padding:6px;border-radius:24px;z-index:20;
-  background:var(--bar);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);
-  box-shadow:0 10px 30px rgba(0,0,0,.14);border:1px solid var(--line)}
-#bar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0 6px;border-radius:18px;font-size:11px;font-weight:600;color:var(--muted);transition:color .2s,background .2s}
-#bar button .i{font-size:22px;transition:transform .3s var(--spring)}
-#bar button.on{color:var(--accent);background:var(--accent-soft)}
-#bar button:active .i{transform:scale(.86)}
+/* Liquid Glass tab bar */
+:root{
+  --glass-tint:rgba(255,255,255,.55);--glass-edge:rgba(255,255,255,.75);--glass-rim:rgba(255,255,255,.55);
+  --glass-shade:rgba(0,0,0,.06);--glass-shadow:0 18px 40px rgba(20,24,40,.18),0 2px 6px rgba(20,24,40,.08);
+  --lens-tint:rgba(255,255,255,.55);--lens-edge:rgba(255,255,255,.95);
+}
+:root[data-theme=dark]{
+  --glass-tint:rgba(36,38,48,.55);--glass-edge:rgba(255,255,255,.22);--glass-rim:rgba(255,255,255,.14);
+  --glass-shade:rgba(0,0,0,.3);--glass-shadow:0 18px 44px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.3);
+  --lens-tint:rgba(255,255,255,.12);--lens-edge:rgba(255,255,255,.35);
+}
+#bar{--i:0;position:fixed;left:14px;right:14px;bottom:calc(var(--safe-bottom) + 12px);display:flex;padding:5px;border-radius:999px;z-index:20;isolation:isolate;
+  background:var(--glass-tint);
+  backdrop-filter:blur(22px) saturate(190%) brightness(1.04);
+  -webkit-backdrop-filter:blur(22px) saturate(190%) brightness(1.04);
+  border:.5px solid var(--glass-rim);
+  box-shadow:inset 0 1.5px 0 var(--glass-edge),inset 0 -1px 0 var(--glass-rim),inset 0 0 0 .5px var(--glass-rim),
+    inset 0 -10px 20px -12px var(--glass-shade),var(--glass-shadow)}
+/* yuqori chetdagi yorug‘lik va diagonal yaltirash */
+#bar::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background:linear-gradient(180deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,0) 42%),
+    radial-gradient(120% 140% at 12% -30%,rgba(255,255,255,.35),transparent 55%),
+    radial-gradient(90% 120% at 95% 130%,rgba(255,255,255,.18),transparent 60%)}
+:root[data-theme=dark] #bar::before{opacity:.45}
+/* tanlangan tab ostidagi suzuvchi shisha linza */
+#bar .ind{position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px) / 4);border-radius:999px;z-index:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,.05)),var(--lens-tint);
+  box-shadow:inset 0 1px 0 var(--lens-edge),inset 0 -1px 1px rgba(255,255,255,.25),inset 0 0 0 .5px var(--glass-rim),
+    0 4px 14px rgba(0,0,0,.12);
+  transform:translateX(calc(var(--i) * 100%));transition:transform .55s var(--spring),scale .35s var(--spring)}
+#bar.pressing .ind{scale:1.08 1.12}
+#bar button{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px;border-radius:999px;
+  font-size:11px;font-weight:600;color:var(--text);opacity:.62;transition:color .25s,opacity .25s}
+#bar button:focus-visible{outline:none}
+#bar button .i{font-size:22px;transition:transform .45s var(--spring)}
+#bar button.on{color:var(--accent);opacity:1}
+#bar button.on .i{transform:translateY(-1px) scale(1.08)}
+#bar button:active .i{transform:scale(.84)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#bar{background:var(--surface)}}
 
 /* ---------- sheet & dialog ---------- */
 .dim{position:fixed;inset:0;background:rgba(5,6,10,.45);opacity:0;pointer-events:none;transition:opacity .3s;z-index:50}
@@ -257,6 +289,7 @@ button:focus-visible,input:focus-visible,.seg button:focus-visible{outline:2px s
 </div>
 
 <nav id="bar" role="tablist">
+  <span class="ind" aria-hidden="true"></span>
   <button class="on" data-tab="0" role="tab"><svg class="i"><use href="#i-chart"/></svg>Statistika</button>
   <button data-tab="1" role="tab"><svg class="i"><use href="#i-mega"/></svg>Kanallar</button>
   <button data-tab="2" role="tab"><svg class="i"><use href="#i-user"/></svg>Profil</button>

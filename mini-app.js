@@ -314,6 +314,7 @@ async function refreshStatistics(silent = false) {
 function switchTab(index) {
   if (index === state.tab) return;
   state.tab = index;
+  $('#bar').style.setProperty('--i', index);
   $$('.tab').forEach((element, key) => element.classList.toggle('on', key === index));
   $$('#bar button').forEach((button, key) => {
     button.classList.toggle('on', key === index);
@@ -487,6 +488,10 @@ async function buyPremium() {
 // ---------------------------------------------------------------- events
 
 $$('#bar button').forEach((button) => button.addEventListener('click', () => switchTab(Number(button.dataset.tab))));
+// Bosilganda shisha linza biroz cho‘ziladi (iOS 27 effekti).
+const bar = $('#bar');
+bar.addEventListener('pointerdown', () => bar.classList.add('pressing'));
+['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => bar.addEventListener(type, () => bar.classList.remove('pressing')));
 $('#refreshBtn').addEventListener('click', () => refreshStatistics());
 $('#addChannelBtn').addEventListener('click', () => {
   const { limits, channels } = state;

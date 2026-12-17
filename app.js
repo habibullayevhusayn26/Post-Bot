@@ -138,6 +138,26 @@ function esc(value) {
   })[char]);
 }
 
+// --- Xabar bezaklari -------------------------------------------------------
+
+const compact = (lines) => lines.flat().filter((line) => line !== null && line !== undefined && line !== false);
+/** Ma’lumotlar bloki (Telegram blockquote). */
+const quote = (...lines) => `<blockquote>${compact(lines).join('\n')}</blockquote>`;
+/** Uzun ro‘yxatlar uchun yig‘iladigan blok. */
+const expandable = (...lines) => `<blockquote expandable>${compact(lines).join('\n')}</blockquote>`;
+/** Xabarni qismlardan yig‘adi: bo‘sh qismlar tashlab yuboriladi, qismlar orasida bo‘sh qator. */
+const card = (...blocks) => compact(blocks).join('\n\n');
+
+function progressBar(value, total, size = 10) {
+  const ratio = total > 0 ? Math.min(1, Math.max(0, value / total)) : 0;
+  const filled = Math.round(ratio * size);
+  return `${'▰'.repeat(filled)}${'▱'.repeat(size - filled)}`;
+}
+
+function stepBadge(current, total = 3) {
+  return `<i>${current}-qadam / ${total}</i>  ${'●'.repeat(current)}${'○'.repeat(total - current)}`;
+}
+
 function apiDescription(error) {
   return String(error?.response?.description || error?.description || error?.message || '');
 }
@@ -654,6 +674,7 @@ async function removeChannelFromAccount(telegramId, channelId) {
 // ============================================================================
 
 const MEDIA_NAMES = { photo: 'Rasm', video: 'Video', animation: 'GIF', document: 'Hujjat', text: 'Matn' };
+const MEDIA_EMOJI = { photo: 'image', video: 'image', animation: 'image', document: 'note', text: 'write' };
 
 function formatDate(value) {
   if (!value) return '—';
@@ -974,9 +995,12 @@ async function getMissingSubscriptions(telegram, userId) {
 }
 
 function subscriptionPrompt(missing) {
-  const lines = missing.map((channel) => `• ${esc(chatName(channel))}`).join('\n');
-  const text = `${e('lock')} <b>Botdan foydalanish uchun quyidagi kanallarga obuna bo‘ling:</b>\n\n${lines}\n\n` +
-    'Obuna bo‘lgach, «Obunani tekshirish» tugmasini bosing.';
+  const text = card(
+    `${e('lock')} <b>Obuna talab qilinadi</b>`,
+    'Botdan foydalanish uchun quyidagi kanallarga obuna bo‘ling:',
+    quote(missing.map((channel) => `${e('announce')} <b>${esc(chatName(channel))}</b>`)),
+    '<i>Obuna bo‘lgach, «Obunani tekshirish» tugmasini bosing</i> 👇'
+  );
   const rows = missing
     .filter((channel) => channel.username)
     .map((channel) => [urlBtn(truncate(chatName(channel), 40), `https://t.me/${channel.username.replace(/^@/, '')}`, {
@@ -1023,40 +1047,57 @@ bot.action(['check_sub', 'check_subscription'], async (ctx) => {
 // ============================================================================
 
 function sendWelcome(ctx) {
-  const text = `${e('phone')} <b>${esc(msg('welcome'))}</b>\n\n` +
-    'Bu bot yordamida kanal va guruhlaringizga rasm, video va havolali tugmali chiroyli postlar yuborasiz.\n\n' +
-    `${e('write')} <b>${esc(label('create_post'))}</b> — yangi post tayyorlash\n` +
-    `${e('announce')} <b>${esc(label('channels'))}</b> — kanal va guruhlarni ulash\n` +
-    `${e('stats')} <b>${esc(label('statistics'))}</b> — yuborilgan postlar natijasi\n` +
-    `${e('premium')} <b>${esc(label('premium'))}</b> — cheklovsiz imkoniyatlar\n\n` +
-    'Boshlash uchun pastdagi menyudan foydalaning.';
+  const account = ctx.state.account;
+  const firstSteps = (account.channels || []).length
+    ? null
+    : card(
+      `${e('link')} <b>Birinchi qadam</b>`,
+      quote(
+        '<b>1.</b> Botni kanal yoki guruhingizga <b>administrator</b> qilib qo‘shing',
+        `<b>2.</b> «${esc(label('channels'))}» orqali chatni ulang`,
+        `<b>3.</b> «${esc(label('create_post'))}» — va post tayyor!`
+      )
+    );
+  const text = card(
+    `${e('phone')} <b>${esc(msg('welcome'))}</b>`,
+    'Kanal va guruhlaringiz uchun rasm, video va rangli tugmali chiroyli postlarni bir necha soniyada tayyorlang.',
+    quote(
+      `${e('write')} <b>${esc(label('create_post'))}</b> — yangi post`,
+      `${e('announce')} <b>${esc(label('channels'))}</b> — chatlarni ulash`,
+      `${e('stats')} <b>${esc(label('statistics'))}</b> — natijalar`,
+      `${e('premium')} <b>${esc(label('premium'))}</b> — cheklovsiz imkoniyatlar`
+    ),
+    firstSteps,
+    '<i>Boshlash uchun pastdagi menyudan tanlang</i> 👇'
+  );
   return reply(ctx, text, mainMenu(ctx));
 }
 
 function helpText(ctx) {
-  const lines = [
-    `${e('help')} <b>Botdan foydalanish</b>`,
-    '',
-    '<b>1.</b> Botni kanal yoki guruhingizga <b>administrator</b> qilib qo‘shing. Kanalda unga «Post yuborish» huquqini bering.',
-    `<b>2.</b> «${esc(label('channels'))}» → «${esc(label('add_channel'))}» orqali chatni ro‘yxatdan tanlang. Siz ham o‘sha chatda administrator bo‘lishingiz kerak.`,
-    `<b>3.</b> «${esc(label('create_post'))}» → chatni tanlang → media, matn va tugmalarni qo‘shing → ko‘rib chiqing va yuboring.`,
-    '',
-    `${e('note')} <b>Buyruqlar</b>`,
+  const commands = [
     '/post — yangi post yaratish',
-    '/channels — kanal va guruhlarni boshqarish',
+    '/channels — kanal va guruhlar',
     '/stats — post statistikasi',
-    '/profile — profil ma’lumotlari',
+    '/profile — profil',
     '/premium — Premium tarif',
     '/cancel — joriy amalni bekor qilish',
-    '/help — yordam'
+    '/help — qo‘llanma',
+    isAdmin(ctx) ? '/admin — admin panel' : null
   ];
-  if (isAdmin(ctx)) lines.push('/admin — admin panel');
-  lines.push(
-    '',
-    `${e('lock')} <b>Bepul tarif:</b> ${LIMITS.freeChannels} ta chat, 24 soatda ${LIMITS.freePostsPerDay} ta post, rasm yoki matnli postlar.`,
-    `${e('premium')} <b>Premium:</b> cheksiz chat va postlar, video/GIF/hujjat, bir nechta chatga yuborish, shablonlar va statistika.`
+  return card(
+    `${e('help')} <b>Qo‘llanma</b>`,
+    `<b>Qanday boshlanadi?</b>\n${quote(
+      '<b>1.</b> Botni kanal yoki guruhga <b>administrator</b> qiling (kanalda «Post yuborish» huquqi bilan)',
+      `<b>2.</b> «${esc(label('channels'))}» → «${esc(label('add_channel'))}» orqali chatni tanlang`,
+      `<b>3.</b> «${esc(label('create_post'))}» → media → matn → tugmalar → yuborish`
+    )}`,
+    `${e('note')} <b>Buyruqlar</b>\n${expandable(commands)}`,
+    `<b>Tariflar</b>\n${quote(
+      `${e('lock')} <b>Bepul</b> — ${LIMITS.freeChannels} ta chat, 24 soatda ${LIMITS.freePostsPerDay} ta post, rasm va matn`,
+      `${e('premium')} <b>Premium</b> — cheksiz chat va postlar, video/GIF/hujjat, shablonlar, statistika`
+    )}`,
+    '<i>Chat ulashda muammo bo‘lsa, bot va siz o‘sha chatda administrator ekaningizni tekshiring.</i>'
   );
-  return lines.join('\n');
 }
 
 function showHelp(ctx) {
@@ -1064,18 +1105,34 @@ function showHelp(ctx) {
   return reply(ctx, helpText(ctx), miniApp ? inline([[miniApp]]) : mainMenu(ctx));
 }
 
+function quotaLine(account) {
+  const left = remainingFreePosts(account);
+  return `${e('send')} Postlar (24 soat): ${progressBar(left, LIMITS.freePostsPerDay)} <b>${left}/${LIMITS.freePostsPerDay}</b> qoldi`;
+}
+
 function profileText(ctx, account) {
   const premium = Boolean(account.premium);
   const channels = account.channels || [];
-  return `${e('user')} <b>Profilim</b>\n\n` +
-    `Ism: <b>${esc(account.nickname || ctx.from.first_name || '—')}</b>\n` +
-    `Foydalanuvchi nomi: ${account.username ? `@${esc(account.username)}` : '—'}\n` +
-    `Telegram ID: <code>${ctx.from.id}</code>\n` +
-    `Botdagi ID: <code>${esc(account.personalId ?? '—')}</code>\n` +
-    `A’zo bo‘lgan sana: ${esc(formatDate(account.joinedAt))}\n\n` +
-    `${e('premium')} Tarif: <b>${premium ? 'Premium' : 'Bepul'}</b>\n` +
-    `${e('announce')} Ulangan chatlar: <b>${channels.length}</b>${premium ? '' : ` / ${LIMITS.freeChannels}`}\n` +
-    `${e('send')} Post limiti: <b>${premium ? 'cheklanmagan' : `${remainingFreePosts(account)} / ${LIMITS.freePostsPerDay} (24 soat)`}</b>`;
+  const name = esc(account.nickname || ctx.from.first_name || 'Foydalanuvchi');
+  return card(
+    `${e('user')} <b>Profilim</b>`,
+    quote(
+      `<b>${name}</b>${account.username ? ` · @${esc(account.username)}` : ''}`,
+      `Botdagi ID: <code>${esc(account.personalId ?? '—')}</code>`,
+      `Telegram ID: <code>${ctx.from.id}</code>`,
+      `A’zo bo‘lgan: ${esc(formatDate(account.joinedAt))}`
+    ),
+    premium
+      ? `${e('premium')} <b>Tarif: Premium</b>\n${quote(
+        `${e('announce')} Ulangan chatlar: <b>${channels.length}</b> · cheksiz`,
+        `${e('send')} Postlar: <b>cheklanmagan</b>`,
+        account.premiumPurchasedAt ? `${e('done')} Faollashgan: ${esc(formatDate(account.premiumPurchasedAt))}` : null
+      )}`
+      : `${e('lock')} <b>Tarif: Bepul</b>\n${quote(
+        `${e('announce')} Ulangan chatlar: <b>${channels.length}/${LIMITS.freeChannels}</b>`,
+        quotaLine(account)
+      )}`
+  );
 }
 
 function showProfile(ctx) {
@@ -1087,19 +1144,32 @@ function showProfile(ctx) {
   return reply(ctx, profileText(ctx, account), keyboard.reply_markup.inline_keyboard.length ? keyboard : mainMenu(ctx));
 }
 
+const PREMIUM_FEATURES = () => [
+  `${e('send')} Cheklanmagan postlar`,
+  `${e('announce')} Cheklanmagan kanal va guruhlar`,
+  `${e('write')} Bir postni bir nechta chatga yuborish`,
+  `${e('image')} Video, GIF va hujjat postlari`,
+  `${e('add')} Tugmalarni yonma-yon joylash`,
+  `${e('note')} Post shablonlari`,
+  `${e('stats')} Batafsil statistika`
+];
+
 function premiumText(account) {
-  const active = Boolean(account?.premium);
-  return `${e('premium')} <b>Premium tarif</b>\n\n` +
-    `Holat: <b>${active ? 'Faol ✅' : 'Faol emas'}</b>\n\n` +
-    `${e('send')} Cheklanmagan post yuborish\n` +
-    `${e('announce')} Cheklanmagan kanal va guruhlar\n` +
-    `${e('write')} Bir postni bir nechta chatga yuborish\n` +
-    `${e('image')} Video, GIF va hujjat postlari\n` +
-    `${e('add')} Tugmalarni bir qatorga joylash\n` +
-    `${e('note')} Post shablonlarini saqlash\n` +
-    `${e('stats')} Batafsil post statistikasi\n\n` +
-    `${e('payment')} Narxi: <b>${premiumPrice()} Telegram Stars</b> (bir martalik to‘lov)` +
-    (active ? '' : '\n\nPremium olish uchun quyidagi tugmani bosing:');
+  if (account?.premium) {
+    return card(
+      `${e('premium')} <b>Premium faol</b>`,
+      'Barcha imkoniyatlar siz uchun ochiq. Rahmat!',
+      quote(PREMIUM_FEATURES()),
+      account.premiumPurchasedAt ? `<i>Faollashgan: ${esc(formatDate(account.premiumPurchasedAt))}</i>` : null
+    );
+  }
+  return card(
+    `${e('premium')} <b>Premium tarif</b>`,
+    '<i>Bir martalik to‘lov — muddatsiz foydalanish</i>',
+    quote(PREMIUM_FEATURES()),
+    `${e('payment')} Narxi: <b>${premiumPrice()} ⭐ Telegram Stars</b>`,
+    'Premium olish uchun pastdagi tugmani bosing 👇'
+  );
 }
 
 function showPremium(ctx) {
@@ -1110,30 +1180,38 @@ function showPremium(ctx) {
 function statsText(account) {
   const records = [...(account.postStats || [])]
     .sort((left, right) => new Date(right.publishedAt || 0) - new Date(left.publishedAt || 0))
-    .slice(0, 5);
+    .slice(0, 10);
   const names = new Map((account.channels || []).map((channel) => [String(channel.id), chatName(channel)]));
   const recent = records.length
-    ? records.map((record) => {
+    ? expandable(records.map((record) => {
       const chats = (record.channelIds || []).map((id) => names.get(String(id)) || String(id)).join(', ');
-      return `• ${esc(formatDate(record.publishedAt))} — ${MEDIA_NAMES[record.mediaType] || 'Post'}, ${esc(truncate(chats, 60))}`;
-    }).join('\n')
-    : '— Hali post yuborilmagan';
-  return `${e('stats')} <b>Post statistikasi</b>\n\n` +
-    `${e('send')} Yuborilgan postlar: <b>${account.publishedPosts || 0}</b>\n` +
-    `${e('announce')} Chatlarga yuborilgan nusxalar: <b>${account.publishedChannels || 0}</b>\n` +
-    `${e('note')} Saqlangan shablonlar: <b>${account.templates?.length || 0}</b>\n` +
-    `${e('growth')} Oxirgi post: <b>${esc(account.lastPublishedAt ? formatDate(account.lastPublishedAt) : 'hali yo‘q')}</b>\n\n` +
-    `<b>So‘nggi postlar:</b>\n${recent}`;
+      return `${e(MEDIA_EMOJI[record.mediaType] || 'write')} <b>${MEDIA_NAMES[record.mediaType] || 'Post'}</b> · ${esc(truncate(chats, 40))}\n` +
+        `      <i>${esc(formatDate(record.publishedAt))}</i>`;
+    }))
+    : quote('<i>Hali post yuborilmagan</i>');
+  return card(
+    `${e('stats')} <b>Post statistikasi</b>`,
+    quote(
+      `${e('send')} Yuborilgan postlar: <b>${account.publishedPosts || 0}</b>`,
+      `${e('announce')} Chatlardagi nusxalar: <b>${account.publishedChannels || 0}</b>`,
+      `${e('note')} Shablonlar: <b>${account.templates?.length || 0}</b>`,
+      `${e('growth')} Oxirgi post: <b>${esc(account.lastPublishedAt ? formatDate(account.lastPublishedAt) : 'hali yo‘q')}</b>`
+    ),
+    `<b>So‘nggi postlar</b>\n${recent}`
+  );
 }
 
 function showStats(ctx) {
   const account = ctx.state.account;
   if (!hasPremiumAccess(ctx)) {
-    return reply(ctx,
-      `${e('lock')} <b>Post statistikasi Premium foydalanuvchilar uchun.</b>\n\n` +
-      `Bugungi limit: <b>${remainingFreePosts(account)} / ${LIMITS.freePostsPerDay}</b> post qoldi.\n` +
-      `Jami yuborilgan postlar: <b>${account.publishedPosts || 0}</b>`,
-      inline([[premiumUpsellButton()]]));
+    return reply(ctx, card(
+      `${e('stats')} <b>Post statistikasi</b>`,
+      quote(
+        quotaLine(account),
+        `${e('growth')} Jami yuborilgan postlar: <b>${account.publishedPosts || 0}</b>`
+      ),
+      `${e('lock')} <b>Batafsil statistika — Premium’da</b>\n<i>Har bir post qachon va qaysi chatlarga yuborilgani, shablonlar va boshqalar.</i>`
+    ), inline([[premiumUpsellButton()]]));
   }
   return reply(ctx, statsText(account), mainMenu(ctx));
 }
@@ -1149,16 +1227,23 @@ function showChannels(ctx) {
   const channels = account.channels || [];
   const limit = account.premium ? 'cheksiz' : `${LIMITS.freeChannels} ta`;
   if (!channels.length) {
-    return show(ctx,
-      `${e('announce')} <b>${esc(label('channels'))}</b>\n\nHozircha kanal yoki guruh ulanmagan.\n` +
-      'Boshlash uchun botni chatingizga administrator qilib qo‘shing va pastdagi tugmani bosing.',
-      inline([[uiBtn('add_channel', 'add_channel')]]));
+    return show(ctx, card(
+      `${e('announce')} <b>${esc(label('channels'))}</b>`,
+      'Hozircha kanal yoki guruh ulanmagan.',
+      `<b>Qanday ulanadi?</b>\n${quote(
+        '<b>1.</b> Botni kanal yoki guruhga <b>administrator</b> qiling',
+        '<b>2.</b> Pastdagi tugmani bosing va chatni tanlang'
+      )}`
+    ), inline([[uiBtn('add_channel', 'add_channel')]]));
   }
   const rows = channels.map((channel) => [btn(truncate(chatName(channel), 40), `ch:${channel.id}`, { emoji: channelEmoji(channel) })]);
   rows.push([uiBtn('add_channel', 'add_channel')]);
-  return show(ctx,
-    `${e('announce')} <b>${esc(label('channels'))}</b> — ${channels.length} ta (limit: ${limit})\n\nBoshqarish uchun chatni tanlang:`,
-    inline(rows));
+  return show(ctx, card(
+    `${e('announce')} <b>${esc(label('channels'))}</b>\n<i>${channels.length} ta ulangan · limit: ${limit}</i>`,
+    quote(channels.map((channel) =>
+      `${e(channelEmoji(channel))} <b>${esc(truncate(chatName(channel), 40))}</b>${channel.username ? ` · ${esc(channel.username)}` : ''}`)),
+    '<i>Boshqarish uchun chatni tanlang</i> 👇'
+  ), inline(rows));
 }
 
 function findOwnChannel(ctx, channelId) {
@@ -1168,15 +1253,21 @@ function findOwnChannel(ctx, channelId) {
 async function startConnectChat(ctx) {
   const account = ctx.state.account;
   if (!account.premium && (account.channels || []).length >= LIMITS.freeChannels) {
-    return reply(ctx, `${e('lock')} ${esc(FREE_CHANNEL_LIMIT_TEXT)}`, inline([[premiumUpsellButton()]]));
+    return reply(ctx, card(
+      `${e('lock')} <b>Chat limiti to‘ldi</b>`,
+      quote(esc(FREE_CHANNEL_LIMIT_TEXT))
+    ), inline([[premiumUpsellButton()]]));
   }
   ctx.session = { step: 'connect_chat' };
-  return reply(ctx,
-    `${e('link')} <b>Chat ulash</b>\n\n` +
-    'Pastdagi tugmalar orqali kanal yoki guruhni ro‘yxatdan tanlang.\n' +
-    'Ro‘yxatda ko‘rinmasa, public kanal username’ini yuboring (masalan: <code>@my_channel</code>).\n\n' +
-    '<i>Siz chat administratori, bot esa post yuborish huquqiga ega administrator bo‘lishi kerak.</i>',
-    chatPickerKeyboard());
+  return reply(ctx, card(
+    `${e('link')} <b>Chat ulash</b>`,
+    quote(
+      '<b>1.</b> Pastdagi «Kanal tanlash» yoki «Guruh tanlash» tugmasini bosing',
+      '<b>2.</b> Ro‘yxatdan kerakli chatni tanlang'
+    ),
+    'Ro‘yxatda yo‘qmi? Public kanal username’ini yuboring: <code>@my_channel</code>',
+    '<i>Siz chat administratori, bot esa post yuborish huquqiga ega administrator bo‘lishi kerak.</i>'
+  ), chatPickerKeyboard());
 }
 
 async function finishConnectChat(ctx, resolveChannel) {
@@ -1184,18 +1275,24 @@ async function finishConnectChat(ctx, resolveChannel) {
     const channel = await resolveChannel();
     await addChannelToAccount(ctx.from.id, channel);
     resetSession(ctx);
-    return reply(ctx,
-      `${e('done')} <b>${esc(chatName(channel))}</b> ro‘yxatingizga qo‘shildi.\n\nEndi «${esc(label('create_post'))}» orqali post yuborishingiz mumkin.`,
-      mainMenu(ctx));
+    return reply(ctx, card(
+      `${e('done')} <b>Chat ulandi!</b>`,
+      quote(
+        `${e(channelEmoji(channel))} <b>${esc(chatName(channel))}</b>`,
+        `${channel.type === 'group' ? 'Guruh' : 'Kanal'} · ${channel.username ? esc(channel.username) : 'yopiq chat'}`
+      ),
+      `Endi «${esc(label('create_post'))}» orqali post yuborishingiz mumkin.`
+    ), mainMenu(ctx));
   } catch (error) {
     if (!error.statusCode) console.error('Chat ulashda xatolik:', apiDescription(error));
     const keepWaiting = error.statusCode === 400;
     if (keepWaiting) ctx.session = { step: 'connect_chat' };
     else resetSession(ctx);
-    return reply(ctx,
-      `${e('blocked')} ${esc(error.statusCode ? error.message : 'Chatni tekshirib bo‘lmadi. Keyinroq qayta urinib ko‘ring.')}` +
-      (keepWaiting ? '\n\nQayta tanlang yoki «Bekor qilish» tugmasini bosing.' : ''),
-      keepWaiting ? chatPickerKeyboard() : mainMenu(ctx));
+    return reply(ctx, card(
+      `${e('blocked')} <b>Chat ulanmadi</b>`,
+      quote(esc(error.statusCode ? error.message : 'Chatni tekshirib bo‘lmadi. Keyinroq qayta urinib ko‘ring.')),
+      keepWaiting ? '<i>Qayta tanlang yoki «Bekor qilish» tugmasini bosing.</i>' : null
+    ), keepWaiting ? chatPickerKeyboard() : mainMenu(ctx));
   }
 }
 
@@ -1225,11 +1322,15 @@ bot.action('add_channel', (ctx) => startConnectChat(ctx));
 bot.action(/^ch:(-?\d+)$/, (ctx) => {
   const channel = findOwnChannel(ctx, ctx.match[1]);
   if (!channel) return show(ctx, `${e('blocked')} ${esc(msg('channel_missing'))}`, inline([[uiBtn('back', 'channels')]]));
-  return show(ctx,
-    `${e(channelEmoji(channel))} <b>${esc(chatName(channel))}</b>\n\n` +
-    `Turi: ${channel.type === 'group' ? 'Guruh' : 'Kanal'}\n` +
-    `Username: ${channel.username ? esc(channel.username) : 'yopiq chat'}\n` +
-    `ID: <code>${esc(channel.id)}</code>`,
+  return show(ctx, card(
+    `${e(channelEmoji(channel))} <b>${esc(chatName(channel))}</b>`,
+    quote(
+      `Turi: <b>${channel.type === 'group' ? 'Guruh' : 'Kanal'}</b>`,
+      `Username: <b>${channel.username ? esc(channel.username) : 'yopiq chat'}</b>`,
+      `ID: <code>${esc(channel.id)}</code>`,
+      channel.addedAt ? `Ulangan: ${esc(formatDate(channel.addedAt))}` : null
+    )
+  ),
     inline([
       [btn('Shu chatga post yaratish', `compose:${channel.id}`, { emoji: 'write', style: 'success' })],
       [btn('Chatni uzish', `chrm:${channel.id}`, { emoji: 'delete', style: 'danger' })],
@@ -1241,7 +1342,11 @@ bot.action(/^chrm:(-?\d+)$/, (ctx) => {
   const channel = findOwnChannel(ctx, ctx.match[1]);
   if (!channel) return showChannels(ctx);
   return show(ctx,
-    `${e('delete')} <b>${esc(chatName(channel))}</b> ro‘yxatdan uzilsinmi?\n\nBot chatdan chiqarilmaydi, faqat ro‘yxatingizdan o‘chiriladi.`,
+    card(
+      `${e('delete')} <b>Chat uzilsinmi?</b>`,
+      quote(`${e(channelEmoji(channel))} <b>${esc(chatName(channel))}</b>`),
+      '<i>Bot chatdan chiqarilmaydi — chat faqat ro‘yxatingizdan o‘chiriladi.</i>'
+    ),
     inline([
       [btn('Ha, uzish', `chrmok:${channel.id}`, { emoji: 'delete', style: 'danger' })],
       [uiBtn('back', `ch:${channel.id}`)]
@@ -1331,17 +1436,31 @@ function extractMedia(message) {
   return null;
 }
 
+function nextFreePostAt(account, now = Date.now()) {
+  const recent = (account?.postLog || []).map(Number).filter((timestamp) => timestamp > now - DAY_MS).sort((a, b) => a - b);
+  return recent.length >= LIMITS.freePostsPerDay ? new Date(recent[recent.length - LIMITS.freePostsPerDay] + DAY_MS) : null;
+}
+
 function limitReachedReply(ctx) {
-  return reply(ctx, `${e('lock')} ${esc(FREE_POST_LIMIT_TEXT)}`, inline([[premiumUpsellButton()]]));
+  const next = nextFreePostAt(ctx.state.account);
+  return reply(ctx, card(
+    `${e('lock')} <b>Post limiti tugadi</b>`,
+    quote(
+      `Bepul tarifda 24 soat ichida <b>${LIMITS.freePostsPerDay} ta</b> post yuborish mumkin.`,
+      next ? `${e('growth')} Keyingi post: <b>${esc(formatDate(next))}</b>` : null
+    ),
+    `${e('premium')} <b>Premium</b> bilan — cheklovsiz.`
+  ), inline([[premiumUpsellButton()]]));
 }
 
 function startPostCreation(ctx) {
   const account = ctx.state.account;
   const channels = account.channels || [];
   if (!channels.length) {
-    return reply(ctx,
-      `${e('announce')} Post yaratishdan oldin kanal yoki guruhni ulang.`,
-      inline([[uiBtn('add_channel', 'add_channel')]]));
+    return reply(ctx, card(
+      `${e('write')} <b>Yangi post</b>`,
+      quote(`${e('announce')} Post yaratishdan oldin kanal yoki guruhni ulang.`)
+    ), inline([[uiBtn('add_channel', 'add_channel')]]));
   }
   if (!hasPremiumAccess(ctx) && remainingFreePosts(account) === 0) return limitReachedReply(ctx);
 
@@ -1353,25 +1472,33 @@ function startPostCreation(ctx) {
     })]);
   }
   rows.push([uiBtn('add_channel', 'add_channel')]);
-  const quota = hasPremiumAccess(ctx) ? '' : `\n\nBugun yana <b>${remainingFreePosts(account)}</b> ta post yuborishingiz mumkin.`;
-  return reply(ctx, `${e('write')} <b>Post qaysi chatga yuborilsin?</b>${quota}`, inline(rows));
+  return reply(ctx, card(
+    `${e('write')} <b>Yangi post</b>`,
+    'Post qaysi chatga yuborilsin?',
+    hasPremiumAccess(ctx) ? null : quote(quotaLine(account))
+  ), inline(rows));
+}
+
+function targetLabel(sessionState) {
+  if (sessionState.flow === 'broadcast') return 'Broadcast';
+  return sessionState.targets.map((channel) => esc(chatName(channel))).join(', ');
 }
 
 function askMedia(ctx) {
   const full = hasPremiumAccess(ctx);
-  const target = ctx.session.flow === 'broadcast'
-    ? 'Broadcast'
-    : ctx.session.targets.map((channel) => esc(chatName(channel))).join(', ');
-  return reply(ctx,
-    `${e('image')} <b>1-qadam: media</b>\n` +
-    `Qayerga: <b>${target}</b>\n\n` +
-    `Post uchun ${full ? 'rasm, video, GIF yoki hujjat' : 'rasm'} yuboring (izoh bilan yuborsangiz, u post matni bo‘ladi).\n` +
-    'Faqat matnli post kerak bo‘lsa, matnni to‘g‘ridan-to‘g‘ri yuboring yoki «Mediasiz davom etish» tugmasini bosing.' +
-    (full ? '' : '\n\n<i>Video, GIF va hujjat — Premium imkoniyati.</i>'),
-    inline([
-      [btn('Mediasiz davom etish', 'no_media', { emoji: 'write', style: 'primary' })],
-      [uiBtn('cancel', 'cancel')]
-    ]));
+  return reply(ctx, card(
+    `${e('image')} <b>Media qo‘shing</b>\n${stepBadge(1)}`,
+    `${e('send')} Qayerga: <b>${targetLabel(ctx.session)}</b>`,
+    quote(
+      `${full ? 'Rasm, video, GIF yoki hujjat' : 'Rasm'} yuboring.`,
+      'Izoh bilan yuborsangiz — u post matni bo‘ladi.'
+    ),
+    '<i>Faqat matnli post? Matnni shunchaki yuboring yoki «Mediasiz davom etish»ni bosing.</i>',
+    full ? null : `${e('lock')} <i>Video, GIF va hujjat — Premium imkoniyati.</i>`
+  ), inline([
+    [btn('Mediasiz davom etish', 'no_media', { emoji: 'write', style: 'primary' })],
+    [uiBtn('cancel', 'cancel')]
+  ]));
 }
 
 function askText(ctx) {
@@ -1380,24 +1507,38 @@ function askText(ctx) {
   const rows = [];
   if (hasMedia) rows.push([btn('Izohsiz davom etish', 'no_text', { emoji: 'image', style: 'primary' })]);
   rows.push([uiBtn('cancel', 'cancel')]);
-  return reply(ctx,
-    `${e('write')} <b>2-qadam: matn</b>\n\n` +
-    `Post matnini yuboring (${limit} belgigacha). Qalin, kursiv, havola kabi formatlash saqlanadi.`,
-    inline(rows));
+  return reply(ctx, card(
+    `${e('write')} <b>Post matni</b>\n${stepBadge(2)}`,
+    hasMedia ? `${e('done')} ${MEDIA_NAMES[postMediaType(ctx.session.post)]} qabul qilindi.` : null,
+    quote(
+      `Post matnini yuboring — <b>${limit}</b> belgigacha.`,
+      '<b>Qalin</b>, <i>kursiv</i>, havola va boshqa formatlash saqlanadi.'
+    )
+  ), inline(rows));
+}
+
+function buttonsPreview(post) {
+  const rows = (post.buttons || []).filter((row) => Array.isArray(row) && row.length);
+  if (!rows.length) return null;
+  const dot = { primary: '🔵', success: '🟢', danger: '🔴' };
+  return `<b>Tugmalar</b>\n${quote(rows.map((row) =>
+    row.map((button) => `${dot[button.style] || '⚪️'} ${esc(truncate(button.text, 24))}`).join('   ')))}`;
 }
 
 function composerText(ctx) {
-  const { post, flow, targets } = ctx.session;
-  const target = flow === 'broadcast'
-    ? 'Broadcast (auditoriya yuborishda tanlanadi)'
-    : targets.map((channel) => esc(chatName(channel))).join(', ');
-  const textInfo = post.caption ? `${post.caption.length} belgi` : 'yo‘q';
-  return `${e('write')} <b>Post tayyorlanmoqda</b>\n\n` +
-    `Qayerga: <b>${target}</b>\n` +
-    `Media: <b>${MEDIA_NAMES[postMediaType(post)] === 'Matn' ? 'yo‘q' : MEDIA_NAMES[postMediaType(post)]}</b>\n` +
-    `Matn: <b>${textInfo}</b>\n` +
-    `Tugmalar: <b>${postButtonCount(post)} ta</b>\n\n` +
-    'Havolali tugma qo‘shing yoki postni ko‘rib chiqib yuboring.';
+  const { post, flow } = ctx.session;
+  const mediaType = postMediaType(post);
+  return card(
+    `${e('write')} <b>Post tayyor</b>\n${stepBadge(3)}`,
+    quote(
+      `${e('send')} Qayerga: <b>${flow === 'broadcast' ? 'Broadcast (auditoriya keyin tanlanadi)' : targetLabel(ctx.session)}</b>`,
+      `${e('image')} Media: <b>${mediaType === 'text' ? 'yo‘q' : MEDIA_NAMES[mediaType]}</b>`,
+      `${e('write')} Matn: <b>${post.caption ? `${post.caption.length} belgi` : 'yo‘q'}</b>`,
+      `${e('link')} Tugmalar: <b>${postButtonCount(post)} ta</b>`
+    ),
+    buttonsPreview(post),
+    '<i>Havolali tugma qo‘shing yoki postni ko‘rib chiqib yuboring</i> 👇'
+  );
 }
 
 function showComposer(ctx) {
@@ -1552,7 +1693,7 @@ bot.action('btn_add', async (ctx) => {
   ctx.session.step = 'button_text';
   ctx.session.pendingButton = {};
   return reply(ctx,
-    `${e('link')} <b>Tugma matnini yuboring</b> (${LIMITS.buttonText} belgigacha):`,
+    card(`${e('link')} <b>Yangi tugma</b>  ${stepBadge(1)}`, `Tugma <b>matnini</b> yuboring <i>(${LIMITS.buttonText} belgigacha)</i>:`),
     inline([[uiBtn('back', 'compose_back')]]));
 });
 
@@ -1581,7 +1722,7 @@ function handleButtonText(ctx) {
   ctx.session.pendingButton = { text };
   ctx.session.step = 'button_url';
   return reply(ctx,
-    `${e('link')} Endi tugma havolasini yuboring.\nMasalan: <code>https://example.com</code> yoki <code>t.me/kanal</code>`,
+    card(`${e('link')} <b>${esc(text)}</b>  ${stepBadge(2)}`, 'Endi tugma <b>havolasini</b> yuboring:', quote('<code>https://example.com</code>', '<code>t.me/kanal</code>')),
     inline([[uiBtn('back', 'compose_back')]]));
 }
 
@@ -1592,7 +1733,7 @@ function handleButtonUrl(ctx) {
   }
   ctx.session.pendingButton.url = url;
   ctx.session.step = 'button_color';
-  return reply(ctx, `${e('settings')} <b>Tugma rangini tanlang:</b>`, inline([
+  return reply(ctx, card(`${e('settings')} <b>${esc(ctx.session.pendingButton.text)}</b>  ${stepBadge(3)}`, 'Tugma <b>rangini</b> tanlang:'), inline([
     [
       btn('Ko‘k', 'bc:primary', { emoji: 'blue', style: 'primary' }),
       btn('Yashil', 'bc:success', { emoji: 'green', style: 'success' }),
@@ -1738,10 +1879,15 @@ bot.action('preview', async (ctx) => {
 
   if (flow === 'broadcast') {
     const audience = await countBroadcastAudience();
-    return reply(ctx,
-      `${e('megaphone')} <b>${esc(msg('preview'))}</b>\n\n` +
-      `Foydalanuvchilar: <b>~${audience.users}</b>\nKanal va guruhlar: <b>~${audience.channels}</b>\n\n` +
-      'Auditoriyani tanlang:',
+    return reply(ctx, card(
+      `${e('megaphone')} <b>${esc(msg('preview'))}</b>`,
+      '<i>Yuqorida broadcast qanday ko‘rinishi ko‘rsatilgan.</i>',
+      quote(
+        `${e('user')} Foydalanuvchilar: <b>~${audience.users}</b>`,
+        `${e('announce')} Kanal va guruhlar: <b>~${audience.channels}</b>`
+      ),
+      'Auditoriyani tanlang 👇'
+    ),
       inline([
         [btn('Faqat foydalanuvchilarga', 'bcast:users', { emoji: 'user', style: 'success' })],
         [btn('Foydalanuvchilar + kanallar', 'bcast:all', { emoji: 'announce', style: 'primary' })],
@@ -1750,8 +1896,11 @@ bot.action('preview', async (ctx) => {
       ]));
   }
 
-  return reply(ctx,
-    `${e('search')} <b>${esc(msg('preview'))}</b>\n\nQayerga: <b>${targets.map((channel) => esc(chatName(channel))).join(', ')}</b>`,
+  return reply(ctx, card(
+    `${e('search')} <b>${esc(msg('preview'))}</b>`,
+    '<i>Yuqorida postingiz chatda qanday ko‘rinishi ko‘rsatilgan.</i>',
+    quote(targets.map((channel) => `${e(channelEmoji(channel))} <b>${esc(chatName(channel))}</b>`))
+  ),
     inline([
       [uiBtn('publish', 'publish')],
       [btn('Tahrirlashga qaytish', 'compose_back', { emoji: 'write' })],
@@ -1804,13 +1953,14 @@ bot.action('publish', async (ctx) => {
       }
     }
 
-    const failedText = failed.length
-      ? `\n\n${e('blocked')} Yuborilmadi:\n${failed.map(({ target, reason }) => `• ${esc(chatName(target))} — ${reason}`).join('\n')}`
-      : '';
+    const failedLines = failed.map(({ target, reason }) => `${e('cancel')} <b>${esc(chatName(target))}</b> — <i>${reason}</i>`);
     if (!sent.length) {
       sessionState.step = 'confirm';
-      return reply(ctx,
-        `${e('cancel')} <b>Post hech qaysi chatga yuborilmadi.</b>${failedText}\n\nBot huquqlarini tekshirib, qayta urinib ko‘ring.`,
+      return reply(ctx, card(
+        `${e('cancel')} <b>Post yuborilmadi</b>`,
+        quote(failedLines),
+        '<i>Bot chatda administrator ekanini va post yuborish huquqini tekshirib, qayta urinib ko‘ring.</i>'
+      ),
         inline([[uiBtn('publish', 'publish')], [btn('Tahrirlashga qaytish', 'compose_back', { emoji: 'write' })], [uiBtn('cancel', 'cancel')]]));
     }
 
@@ -1838,13 +1988,14 @@ bot.action('publish', async (ctx) => {
     incrementStats({ postsSent: sent.length });
     resetSession(ctx);
 
-    const quota = hasPremiumAccess(ctx) || !updated
-      ? ''
-      : `\n\nBugun yana <b>${remainingFreePosts(updated)}</b> ta post yuborishingiz mumkin.`;
-    return reply(ctx,
-      `${e('done')} <b>${esc(msg('post_sent'))}</b>\n\n` +
-      `Yuborildi: ${sent.map((channel) => `<b>${esc(chatName(channel))}</b>`).join(', ')}${failedText}${quota}`,
-      mainMenu(ctx));
+    return reply(ctx, card(
+      `${e('done')} <b>${esc(msg('post_sent'))}</b>`,
+      quote(
+        sent.map((channel) => `${e('done')} <b>${esc(chatName(channel))}</b>`),
+        failedLines
+      ),
+      hasPremiumAccess(ctx) || !updated ? null : quote(quotaLine(updated))
+    ), mainMenu(ctx));
   } finally {
     delete sessionState.publishing;
   }
@@ -1934,7 +2085,7 @@ async function handleSuccessfulPayment(ctx) {
     }
     ctx.state.account = account;
     return reply(ctx,
-      `${e('premium')} <b>To‘lov qabul qilindi. Premium faollashtirildi!</b>\n\nEndi barcha imkoniyatlar cheklovsiz ochiq.`,
+      card(`${e('premium')} <b>To‘lov qabul qilindi — Premium faol!</b>`, quote(PREMIUM_FEATURES()), '<i>Rahmat! Endi barcha imkoniyatlar cheklovsiz ochiq.</i>'),
       mainMenu(ctx));
   } catch (error) {
     console.error('Premium faollashtirilmadi:', apiDescription(error));
@@ -1953,7 +2104,16 @@ async function handleSuccessfulPayment(ctx) {
 
 function adminPanel() {
   return {
-    text: `${e('settings')} <b>Admin panel</b>\n\nKerakli bo‘limni tanlang:`,
+    text: card(
+      `${e('settings')} <b>Admin panel</b>`,
+      quote(
+        `${e('send')} Yuborilgan postlar: <b>${config.stats.postsSent}</b>`,
+        `${e('megaphone')} Broadcastlar: <b>${config.stats.broadcastsSent}</b>`,
+        `${e('payment')} Premium narxi: <b>${premiumPrice()} Stars</b>`,
+        `${e('lock')} Majburiy obuna: <b>${config.requiredChannels.length ? `${config.requiredChannels.length} ta kanal` : 'o‘chirilgan'}</b>`
+      ),
+      '<i>Kerakli bo‘limni tanlang:</i>'
+    ),
     extra: inline([
       [btn('Statistika', 'adm:stats', { emoji: 'stats', style: 'primary' }), btn('Broadcast', 'adm:bc', { emoji: 'megaphone', style: 'success' })],
       [btn('Premium narxi', 'adm:price', { emoji: 'payment' }), btn('Majburiy obuna', 'adm:req', { emoji: 'lock' })],
@@ -1988,16 +2148,25 @@ bot.action('adm:stats', async (ctx) => {
     User.aggregate([{ $project: { count: { $size: { $ifNull: ['$channels', []] } } } }, { $group: { _id: null, total: { $sum: '$count' } } }])
   ]);
   await refreshConfig(true);
-  return show(ctx,
-    `${e('stats')} <b>Bot statistikasi</b>\n\n` +
-    `${e('user')} Foydalanuvchilar: <b>${totalUsers}</b> (bugun +${todayUsers})\n` +
-    `${e('premium')} Premium: <b>${premiumUsers}</b>\n` +
-    `${e('blocked')} Botni bloklagan: <b>${blockedUsers}</b>\n` +
-    `${e('announce')} Ulangan chatlar: <b>${channelAgg[0]?.total || 0}</b>\n` +
-    `${e('send')} Yuborilgan postlar: <b>${config.stats.postsSent}</b>\n` +
-    `${e('megaphone')} Broadcastlar: <b>${config.stats.broadcastsSent}</b>\n` +
-    `${e('lock')} Majburiy obuna kanallari: <b>${config.requiredChannels.length}</b>\n\n` +
-    `<i>Yangilangan: ${esc(formatDate(new Date()))}</i>`,
+  const percent = (value) => (totalUsers ? Math.round((value / totalUsers) * 100) : 0);
+  return show(ctx, card(
+    `${e('stats')} <b>Bot statistikasi</b>`,
+    quote(
+      '<b>Foydalanuvchilar</b>',
+      `${e('user')} Jami: <b>${totalUsers}</b>  ·  bugun <b>+${todayUsers}</b>`,
+      `${e('premium')} Premium: <b>${premiumUsers}</b> (${percent(premiumUsers)}%)`,
+      `${progressBar(premiumUsers, totalUsers)}`,
+      `${e('blocked')} Botni bloklagan: <b>${blockedUsers}</b> (${percent(blockedUsers)}%)`
+    ),
+    quote(
+      '<b>Faollik</b>',
+      `${e('announce')} Ulangan chatlar: <b>${channelAgg[0]?.total || 0}</b>`,
+      `${e('send')} Yuborilgan postlar: <b>${config.stats.postsSent}</b>`,
+      `${e('megaphone')} Broadcastlar: <b>${config.stats.broadcastsSent}</b>`,
+      `${e('lock')} Majburiy obuna kanallari: <b>${config.requiredChannels.length}</b>`
+    ),
+    `<i>Yangilangan: ${esc(formatDate(new Date()))}</i>`
+  ),
     inline([[btn('Yangilash', 'adm:stats', { emoji: 'growth' })], [adminBack()]]));
 });
 
@@ -2006,8 +2175,11 @@ bot.action('adm:stats', async (ctx) => {
 bot.action('adm:price', (ctx) => {
   ctx.session = { step: 'admin_price' };
   return show(ctx,
-    `${e('payment')} <b>Premium narxi</b>\n\nHozirgi narx: <b>${premiumPrice()} Stars</b>\n\n` +
-    `Yangi narxni Stars sonida yuboring (1 — ${LIMITS.maxPremiumPrice}):`,
+    card(
+      `${e('payment')} <b>Premium narxi</b>`,
+      quote(`Hozirgi narx: <b>${premiumPrice()} Stars</b>`),
+      `Yangi narxni Stars sonida yuboring <i>(1 — ${LIMITS.maxPremiumPrice})</i>:`
+    ),
     adminCancel());
 });
 
@@ -2032,7 +2204,11 @@ function showRequiredChannels(ctx) {
   rows.push([btn('Kanal qo‘shish', 'adm:req:add', { emoji: 'add', style: 'success' })]);
   if (channels.length > 1) rows.push([btn('Hammasini o‘chirish', 'adm:req:clear', { emoji: 'delete', style: 'danger' })]);
   rows.push([adminBack()]);
-  return show(ctx, `${e('lock')} <b>Majburiy obuna kanallari</b>\n\n${list}`, inline(rows));
+  return show(ctx, card(
+    `${e('lock')} <b>Majburiy obuna kanallari</b>`,
+    quote(list),
+    channels.length ? '<i>Foydalanuvchilar botdan foydalanishdan oldin shu kanallarga obuna bo‘lishi kerak.</i>' : null
+  ), inline(rows));
 }
 
 bot.action('adm:req', async (ctx) => {
@@ -2246,16 +2422,21 @@ bot.action('adm:find', (ctx) => {
 
 function userCard(account) {
   return {
-    text: `${e('user')} <b>Foydalanuvchi</b>\n\n` +
-      `Ism: <b>${esc(account.nickname || '—')}</b>\n` +
-      `Username: ${account.username ? `@${esc(account.username)}` : '—'}\n` +
-      `Botdagi ID: <code>${esc(account.personalId ?? '—')}</code>\n` +
-      `Telegram ID: <code>${account.telegramId}</code>\n` +
-      `A’zo bo‘lgan: ${esc(formatDate(account.joinedAt))}\n` +
-      `Premium: <b>${account.premium ? 'bor' : 'yo‘q'}</b>\n` +
-      `Ulangan chatlar: <b>${(account.channels || []).length}</b>\n` +
-      `Yuborilgan postlar: <b>${account.publishedPosts || 0}</b>` +
-      (account.blocked ? '\n\n<i>Foydalanuvchi botni bloklagan.</i>' : ''),
+    text: card(
+      `${e('user')} <b>${esc(account.nickname || 'Foydalanuvchi')}</b>${account.premium ? `  ${e('premium')}` : ''}`,
+      quote(
+        `Username: ${account.username ? `@${esc(account.username)}` : '—'}`,
+        `Botdagi ID: <code>${esc(account.personalId ?? '—')}</code>`,
+        `Telegram ID: <code>${account.telegramId}</code>`,
+        `A’zo bo‘lgan: ${esc(formatDate(account.joinedAt))}`
+      ),
+      quote(
+        `${e('premium')} Premium: <b>${account.premium ? 'faol' : 'yo‘q'}</b>`,
+        `${e('announce')} Ulangan chatlar: <b>${(account.channels || []).length}</b>`,
+        `${e('send')} Yuborilgan postlar: <b>${account.publishedPosts || 0}</b>`
+      ),
+      account.blocked ? `${e('blocked')} <i>Foydalanuvchi botni bloklagan.</i>` : null
+    ),
     extra: inline([
       [btn('Xabar yuborish', `adm:dm:${account.telegramId}`, { emoji: 'message', style: 'primary' })],
       [btn(account.premium ? 'Premium’ni olib qo‘yish' : 'Premium berish', `adm:pr:${account.telegramId}`, {
@@ -2279,8 +2460,8 @@ async function handleAdminFind(ctx) {
   }
   if (!account) return reply(ctx, `${e('blocked')} Foydalanuvchi topilmadi. Qayta yuboring yoki bekor qiling.`, adminCancel());
   resetSession(ctx);
-  const card = userCard(account);
-  return reply(ctx, card.text, card.extra);
+  const view = userCard(account);
+  return reply(ctx, view.text, view.extra);
 }
 
 bot.action(/^adm:pr:(\d+)$/, async (ctx) => {
@@ -2296,11 +2477,11 @@ bot.action(/^adm:pr:(\d+)$/, async (ctx) => {
   await answer(ctx, premium ? 'Premium berildi.' : 'Premium olib qo‘yildi.');
   if (premium) {
     bot.telegram.sendMessage(telegramId,
-      `${e('premium')} <b>Sizga Premium tarif faollashtirildi!</b>\n\nBarcha imkoniyatlar endi cheklovsiz ochiq.`,
+      card(`${e('premium')} <b>Sizga Premium tarif faollashtirildi!</b>`, quote(PREMIUM_FEATURES()), '<i>Barcha imkoniyatlar endi cheklovsiz ochiq.</i>'),
       { parse_mode: 'HTML' }).catch(() => {});
   }
-  const card = userCard(updated);
-  return show(ctx, card.text, card.extra);
+  const view = userCard(updated);
+  return show(ctx, view.text, view.extra);
 });
 
 bot.action(/^adm:dm:(\d+)$/, async (ctx) => {
@@ -2362,6 +2543,7 @@ async function runBroadcast(adminChatId, post, audience) {
     for (const channel of config.requiredChannels) chatIds.set(String(channel.id), channel.id);
   }
   const report = { chatsSent: 0, chatsFailed: 0, usersSent: 0, usersFailed: 0, usersBlocked: 0, usersSkipped: 0 };
+  const usersTotal = accounts.length;
 
   for (const chatId of chatIds.values()) {
     try {
@@ -2399,14 +2581,24 @@ async function runBroadcast(adminChatId, post, audience) {
 
   await incrementStats({ broadcastsSent: 1, postsSent: report.chatsSent + report.usersSent });
   await bot.telegram.sendMessage(adminChatId,
-    `${e('megaphone')} <b>Broadcast yakunlandi</b>\n\n` +
-    `${e('user')} Foydalanuvchilar: <b>${report.usersSent}</b> ta yuborildi\n` +
-    `• obuna bo‘lmagani uchun o‘tkazildi: ${report.usersSkipped}\n` +
-    `• botni bloklagan: ${report.usersBlocked}\n` +
-    `• boshqa xatolar: ${report.usersFailed}\n` +
-    (audience === 'all'
-      ? `\n${e('announce')} Kanal va guruhlar: <b>${report.chatsSent}</b> ta yuborildi, ${report.chatsFailed} ta xato`
-      : ''),
+    card(
+      `${e('done')} <b>Broadcast yakunlandi</b>`,
+      quote(
+        `${e('user')} <b>Foydalanuvchilar</b>`,
+        `${progressBar(report.usersSent, usersTotal)}  ${report.usersSent}/${usersTotal}`,
+        `${e('done')} Yetkazildi: <b>${report.usersSent}</b>`,
+        report.usersSkipped ? `${e('lock')} Obuna bo‘lmagani uchun o‘tkazildi: ${report.usersSkipped}` : null,
+        report.usersBlocked ? `${e('blocked')} Botni bloklagan: ${report.usersBlocked}` : null,
+        report.usersFailed ? `${e('cancel')} Boshqa xatolar: ${report.usersFailed}` : null
+      ),
+      audience === 'all'
+        ? quote(
+          `${e('announce')} <b>Kanal va guruhlar</b>`,
+          `${e('done')} Yetkazildi: <b>${report.chatsSent}</b>`,
+          report.chatsFailed ? `${e('cancel')} Xato: ${report.chatsFailed}` : null
+        )
+        : null
+    ),
     { parse_mode: 'HTML' });
 }
 

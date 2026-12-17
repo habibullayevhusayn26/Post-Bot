@@ -1,58 +1,73 @@
 # Telegram kanal post bot
 
+Kanal va guruhlarga rasm, video, GIF, hujjat va rangli havolali tugmalarga ega postlar tayyorlab yuboradigan Telegram bot. Ma’lumotlar MongoDB’da saqlanadi, Premium to‘lovi Telegram Stars orqali qabul qilinadi.
+
 ## Ishga tushirish
 
 1. Node.js 20.19 yoki undan yangisini o‘rnating.
-2. Terminalda loyiha papkasiga kiring va `npm install` buyrug‘ini bajaring.
-3. `.env.example` faylidan nusxa olib `.env` nomli fayl yarating:
+2. `npm install`
+3. `.env.example` dan nusxa olib `.env` yarating va qiymatlarni to‘ldiring:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-4. `.env` ichiga BotFather bergan tokenni `BOT_TOKEN=` dan keyin yozing.
-5. Botni ishga tushiring:
+| O‘zgaruvchi | Vazifasi |
+| --- | --- |
+| `BOT_TOKEN` | BotFather bergan token (majburiy) |
+| `MONGODB_URI` | MongoDB ulanish manzili (majburiy) |
+| `WEB_APP_URL` | Mini App’ning HTTPS manzili, masalan `https://bot.example.com/app`. Render’da bo‘sh qoldirilsa `RENDER_EXTERNAL_URL` + `/app` ishlatiladi. HTTP manzil berilsa bot ishga tushmaydi. |
+| `PORT` | HTTP server porti (standart `3000`) |
+| `ADMIN_IDS` | Admin Telegram ID’lari, vergul bilan |
+| `CUSTOM_EMOJI` | `off` — premium custom emoji’larni o‘chirish |
 
-```powershell
-npm start
-```
+4. `npm start`
 
-Loyihadagi asosiy JavaScript fayllari: `app.js` (bot/server), `mini-app.js` (Mini App interfeysi) va `channel.js` (chat ruxsatlari, Mini App yordamchilari va polling lease).
+`npm test` barcha fayllarning sintaksisini tekshiradi.
 
-Botdagi **Kanal yoki guruh ulash** tugmasi orqali chatni Telegram ro‘yxatidan tanlang. Siz chat administratori bo‘lishingiz, bot esa administrator bo‘lishi kerak; kanalda botga post yuborish huquqini bering. Ro‘yxatdan tanlash imkoni bo‘lmasa, public kanalni `@my_channel` username’i bilan ulash mumkin.
+## Fayllar
+
+- `app.js` — bot, MongoDB modeli, admin panel, to‘lovlar va Mini App API.
+- `channel.js` — chat huquqlarini tekshirish, Mini App `initData` imzosini tekshirish, statistika va polling lease yordamchilari.
+- `index.html`, `mini-app.js` — Mini App interfeysi.
+
+## Foydalanuvchi uchun
+
+1. Botni kanal yoki guruhga **administrator** qilib qo‘shing (kanalda «Post yuborish» huquqi bilan).
+2. **Kanallarim → Kanal yoki guruh ulash** orqali chatni Telegram ro‘yxatidan tanlang yoki public kanal `@username`’ini yuboring. Foydalanuvchi ham o‘sha chatda administrator bo‘lishi kerak.
+3. **Post yaratish** → chat → media (ixtiyoriy) → matn → havolali tugmalar (rang va joylashuv bilan) → ko‘rib chiqish → yuborish.
+
+Buyruqlar: `/start`, `/post`, `/channels`, `/stats`, `/profile`, `/premium`, `/help`, `/cancel` va admin uchun `/admin`.
+
+| | Bepul | Premium |
+| --- | --- | --- |
+| Ulangan chatlar | 1 ta | cheksiz |
+| Postlar | 24 soatda 3 ta | cheksiz |
+| Media | rasm, matn | + video, GIF, hujjat |
+| Bir nechta chatga yuborish, tugmalarni bir qatorga joylash, shablonlar, statistika | — | ✓ |
+
+Premium bir martalik to‘lov bilan (standart 50 Stars) bot yoki Mini App orqali olinadi; narxni admin o‘zgartiradi.
 
 ## Mini App
 
-Mini App’ni serverga deploy qilish uchun botni public HTTPS domeni ortida ishga tushiring. Render’da `WEB_APP_URL` ko‘rsatilmagan bo‘lsa, bot `RENDER_EXTERNAL_URL` qiymatidan `/app` manzilini avtomatik hosil qiladi. Boshqa hostingda yoki alohida domen ishlatilsa, `.env` faylida `WEB_APP_URL` ni to‘liq Mini App manziliga sozlang, masalan `https://bot.example.com/app`. `PORT` hosting taqdim etgan portga, `MONGODB_URI` esa ishlaydigan MongoDB ulanishiga mos bo‘lishi kerak. `WEB_APP_URL` HTTP bo‘lsa bot ishga tushmaydi.
+`WEB_APP_URL` sozlangan bo‘lsa, bot ishga tushganda chat menyusiga **Mini App** tugmasini o‘rnatadi. Mini App’da statistika, chatlarni ulash/uzish, profil, Premium xaridi va mavzu (avto/yorug‘/qorong‘i) mavjud. Post yuborish faqat bot orqali amalga oshiriladi. API Telegram `initData` imzosini talab qiladi, shuning uchun Mini App faqat Telegram ichida ishlaydi.
 
-Yangi kod deploy bo‘lgach botga `/start` yuboring: asosiy menyuda foydalanuvchi tugmalari ko‘rinadi. Mini App’da yuborilgan postlar statistikasi, kanal va guruhlarni ulash/o‘chirish, profil, Premium to‘lovi va yordam bo‘limlari mavjud. Premium obuna Mini App yoki `/premium` orqali Telegram Stars bilan to‘lanadi; boshlang‘ich narx 50 Stars, admin paneldan o‘zgartirilishi mumkin. Chat tanlash Telegram’ning `requestChat` funksiyasi bor versiyasini talab qiladi; username orqali ulash usuli faqat public kanal uchun mavjud. Mini App orqali post yaratish, yuborish yoki rejalashtirish mumkin emas; post yuborish uchun botning **Post yaratish** tugmasidan foydalaning. Admin boshqaruv buyruqlari botdagi `/admin` bo‘limida qoladi. Siz kanal yoki guruh administratori, bot esa administrator bo‘lishi kerak; kanalda botga post yuborish huquqini bering. API Telegram `initData` talab qilgani uchun Mini App’ni oddiy brauzerda emas, Telegram ichidan oching.
+## Admin panel
 
-## Asosiy buyruqlar
+`ADMIN_IDS` dagi foydalanuvchilar menyuda **Admin panel** tugmasini ko‘radi:
 
-- `/start` — botni boshlash
-- `/help` — botdan foydalanish bo‘yicha yordam
-- `/post` — post yaratish va kanalni tanlash
-- `/channels` — kanal va guruhlarni ko‘rish va boshqarish
-- `/stats` — post statistikasi
-- `/profile` — profil ma’lumotlari
-- `/premium` — premium tarif va to‘lov
+- **Statistika** — foydalanuvchilar, Premium, bloklaganlar, chatlar, postlar.
+- **Broadcast** — post tayyorlab, faqat foydalanuvchilarga yoki foydalanuvchilar + ulangan kanallarga yuborish. Yuborish fonda bajariladi, oxirida hisobot keladi. Majburiy obuna yoqilgan bo‘lsa, obuna bo‘lmagan foydalanuvchilar o‘tkazib yuboriladi.
+- **Premium narxi** — Stars narxini o‘zgartirish.
+- **Majburiy obuna** — bir nechta public kanal qo‘shish yoki olib tashlash (bot u kanallarda admin bo‘lishi kerak).
+- **Xabar va tugmalarni sozlash** — tayyor variantlardan xabar matni, tugma nomi va rangini tanlash; alohida yoki hammasini tiklash.
+- **Foydalanuvchini qidirish** — botdagi ID, Telegram ID yoki @username bo‘yicha; xabar yuborish (istalgan turdagi), Premium berish/olib qo‘yish.
 
-Bot va Mini App faqat o‘zbek tilida ishlaydi; til tanlash funksiyasi mavjud emas.
+## Texnik eslatmalar
 
-Bot xabarlari va klaviatura tugmalarida Telegram premium custom emoji’lar ishlatiladi. Oddiy matn va izohlarga emoji HTML formatida qo‘shiladi; Telegram custom emoji’ni qabul qilmasa, bot oddiy emoji bilan qayta yuboradi. Tugmalarga Telegram Bot API’dagi `icon_custom_emoji_id` va ko‘k (`primary`), yashil (`success`), qizil (`danger`) rang uslublari qo‘llanadi. Premium custom emoji ishlashi uchun bot Fragment’dan qo‘shimcha username olgan bo‘lishi yoki bot egasi Premium obunaga ega bo‘lib, bot shaxsiy, guruh yoki superguruh chatiga yuborishi kerak.
-
-Asosiy menyudagi **Post yaratish** tugmasi post yuboriladigan kanal yoki guruhni tanlaydi. **Kanallarim** kanal va guruhlarni ulash, boshqarish yoki o‘chirish uchun ishlatiladi. Admin menyusi va `/admin` buyrug‘i faqat bot adminiga ko‘rinadi.
-
-Ma’lumotlar `data.json` faylida saqlanadi. Tokenni HTML, Git yoki frontend kodiga yozmang. Siz yuborgan token chatga oshkor bo‘lganligi sababli BotFather’da `/revoke` orqali uni yangilang.
-
-Bot bir nechta server nusxasida ishga tushsa ham, MongoDB lease orqali Telegram update’larini faqat bitta nusxa qayta ishlaydi.
-
-Bot API 10.3 inline tugmalar uchun `primary` (ko‘k), `success` (yashil) va `danger` (qizil) stillarini qo‘llab-quvvatlaydi. Rangli tugmalar Telegram’ning yangi versiyalarida ko‘rinadi; eski klientlarda standart ko‘rinish bo‘lishi mumkin.
-
-Har bir yuborilgan postga avtomatik ravishda random rangli `Developer` tugmasi ham qo‘shiladi va u `https://t.me/admn28` manziliga olib boradi.
-
-`@habibullayev_28` username’li admin uchun pastki menyuda `Admin panel` ko‘rinadi. Panelda foydalanuvchilar va kanallar statistikasi, majburiy obuna kanalini sozlash hamda majburiy obunani o‘chirish mavjud. Majburiy obuna kanalida bot administrator bo‘lishi kerak.
-
-Admin paneldagi `Barchaga post yuborish` orqali rasmni ixtiyoriy qoldirib, izoh va URL tugmalar bilan barcha ro‘yxatdagi kanallarga hamda majburiy obuna kanaliga obuna bo‘lgan foydalanuvchilarga broadcast yuborish mumkin.
-
-Admin paneldagi `Xabar va tugmalarni sozlash` bo‘limida admin tayyor ro‘yxatdan xabar yoki tugmani, so‘ng unga mos yangi matn/nom variantini tanlaydi. Tugma uchun rangni ham (ko‘k, yashil, qizil yoki standart) tanlash mumkin; matnni qo‘lda kiritish talab qilinmaydi. Sozlamalar MongoDB’da saqlanadi va yangi yuboriladigan xabar hamda klaviaturalarga qo‘llanadi; mavjud xabarlar tahrirlanmaydi. O‘zgarishlarni sozlamalar ro‘yxatidan alohida o‘chirish yoki barchasini tiklash mumkin. Telegram rangli fonni faqat inline tugmalarda ko‘rsatadi; pastki menyu tugmalarining nomi o‘zgaradi, rangi esa Telegram standartida qoladi.
+- Bot faqat shaxsiy chatdagi xabarlarga javob beradi; ulangan guruhlardagi yozishmalarga aralashmaydi.
+- Tugmalarda Bot API’ning `style` (`primary`, `success`, `danger`) va `icon_custom_emoji_id` maydonlari ishlatiladi. Custom emoji bot egasida Telegram Premium yoki Fragment username bo‘lsa ko‘rinadi. Telegram ularni rad etsa, bot avtomatik ravishda oddiy emoji va rangsiz tugmalarga o‘tadi.
+- Foydalanuvchi postlari kanalga o‘zgartirilmasdan (botning emoji yoki matnlarisiz) yuboriladi.
+- Bir nechta server nusxasi ishlasa ham MongoDB lease tufayli Telegram update’larini faqat bitta nusxa qabul qiladi.
+- Eski `data.json` (agar mavjud bo‘lsa) faqat MongoDB bo‘sh bo‘lgan birinchi ishga tushirishda import qilinadi; eski formatdagi admin sozlamalari avtomatik yangi formatga ko‘chiriladi.
+- Tokenni HTML, Git yoki frontend kodiga yozmang. Token oshkor bo‘lgan bo‘lsa, BotFather’da `/revoke` orqali yangilang.

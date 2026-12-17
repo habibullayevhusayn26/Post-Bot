@@ -8,6 +8,37 @@ class ChannelAccessError extends Error {
   }
 }
 
+const ADMIN_STATUSES = ['creator', 'administrator'];
+
+function isActiveMember(member) {
+  if (!member) return false;
+  if (['creator', 'administrator', 'member'].includes(member.status)) return true;
+  return member.status === 'restricted' && member.is_member === true;
+}
+
+// getMe natijasi o‘zgarmaydi, shuning uchun har bir token uchun bir marta so‘raladi.
+// (Telegraf har bir update uchun yangi Telegram obyektini yaratadi, shu sabab kalit — token.)
+const botIdCache = new Map();
+function getBotId(telegram) {
+  const key = telegram.token || telegram;
+  if (!botIdCache.has(key)) {
+    botIdCache.set(key, telegram.getMe().then((me) => me.id).catch((error) => {
+      botIdCache.delete(key);
+      throw error;
+    }));
+  }
+  return botIdCache.get(key);
+}
+
+function formatChat(chat) {
+  return {
+    id: chat.id,
+    title: chat.title || (chat.username ? `@${chat.username}` : String(chat.id)),
+    username: chat.username ? `@${chat.username}` : '',
+    type: chat.type === 'channel' ? 'channel' : 'group'
+  };
+}
+
 async function findPostableChat(telegram, userId, chatId, expectedType) {
   let chat;
   try {
@@ -32,12 +63,11 @@ async function validatePostableChat(telegram, userId, chat, expectedType) {
 
   let botMember;
   try {
-    const bot = await telegram.getMe();
-    botMember = await telegram.getChatMember(chat.id, bot.id);
+    botMember = await telegram.getChatMember(chat.id, await getBotId(telegram));
   } catch {
     throw new ChannelAccessError('Botni tanlangan chatga administrator qilib qo‘shing va qayta urinib ko‘ring.');
   }
-  if (!['creator', 'administrator'].includes(botMember.status)) {
+  if (!ADMIN_STATUSES.includes(botMember.status)) {
     throw new ChannelAccessError('Bot tanlangan chatda administrator bo‘lishi kerak.');
   }
   if (chat.type === 'channel' && botMember.status !== 'creator' && botMember.can_post_messages !== true) {
@@ -50,15 +80,11 @@ async function validatePostableChat(telegram, userId, chat, expectedType) {
   } catch {
     throw new ChannelAccessError('Chatni ulash uchun siz uning egasi yoki administratori bo‘lishingiz kerak.');
   }
-  if (!['creator', 'administrator'].includes(userMember.status)) {
+  if (!ADMIN_STATUSES.includes(userMember.status)) {
     throw new ChannelAccessError('Chatni ulash uchun siz uning egasi yoki administratori bo‘lishingiz kerak.');
   }
 
-  return {
-    id: chat.id,
-    title: chat.title || (chat.username ? `@${chat.username}` : String(chat.id)),
-    username: chat.username ? `@${chat.username}` : ''
-  };
+  return formatChat(chat);
 }
 
 async function findPostableChannel(telegram, userId, username) {
@@ -70,7 +96,7 @@ async function findPostableChannel(telegram, userId, username) {
   }
 
   if (chat.type !== 'channel' || !chat.username) {
-    throw new ChannelAccessError('Ochiq kanal username’ini kiriting.');
+    throw new ChannelAccessError('Ochiq (public) kanal username’ini kiriting.');
   }
 
   return validatePostableChat(telegram, userId, chat, 'channel');
@@ -93,9 +119,10 @@ function verifyTelegramInitData(initData, botToken, maxAgeSeconds = 86400, now =
     throw new Error('Mini App authentication data has expired.');
   }
 
+  // Telegram hujjatiga ko‘ra kalitlar oddiy (code point) tartibida saralanadi.
   const dataCheckString = [...params.entries()]
     .filter(([key]) => key !== 'hash')
-    .sort(([left], [right]) => left.localeCompare(right))
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
     .join('\n');
   const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
@@ -119,7 +146,10 @@ function verifyTelegramInitData(initData, botToken, maxAgeSeconds = 86400, now =
 }
 
 function buildMiniAppStatistics(account, channels) {
-  const channelNames = new Map((channels || []).map((channel) => [String(channel.id), channel.title || channel.username || String(channel.id)]));
+  const channelNames = new Map((channels || []).map((channel) => [
+    String(channel.id),
+    channel.title || channel.username || String(channel.id)
+  ]));
   const records = (Array.isArray(account.postStats) ? account.postStats : [])
     .map((entry) => {
       const channelIds = Array.isArray(entry.channelIds) ? entry.channelIds : [];
@@ -168,6 +198,7 @@ function getLeaseRetryDelay(expiresAt, now = Date.now()) {
 
 module.exports = {
   ChannelAccessError,
+  isActiveMember,
   findPostableChannel,
   findPostableChat,
   verifyTelegramInitData,
